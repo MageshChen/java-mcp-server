@@ -1,0 +1,29 @@
+name: Build and test
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: mvn -B clean package
+      - name: Call the server
+        run: |
+          (cat <<'REQ'
+          {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"1.0"}}}
+          {"jsonrpc":"2.0","method":"notifications/initialized"}
+          {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+          {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"add","arguments":{"a":2,"b":3}}}
+          REQ
+          sleep 5) | timeout 20 java -jar target/java-mcp-server.jar > out.txt || true
+          cat out.txt
+          grep -q '"word_count"' out.txt
+          grep -q '"5.0"' out.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: java-mcp-server
+          path: target/java-mcp-server.jar
